@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <title>Rota Livre - Acessibilidade Motora</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Cabeçalho de Navegação Rápida (Acessível por Voz e Toque Amplo) -->
+  <header class="top-bar" role="banner">
+    <h1 id="screen-title">Rota Livre • Radar</h1>
+    <button id="btn-voice-toggle" class="btn-mic" aria-label="Ativar ou pausar microfone">
+      🎤 Escuta Ativa
+    </button>
+  </header>
+
+  <!-- TELA 1: RADAR & CÂMERA (PRINCIPAL) -->
+  <main id="screen-radar" class="screen active" role="main">
+    <!-- 60% Superiores: Visor da Câmera + Faixa de Status -->
+    <section class="viewport-upper" aria-label="Visor de detecção de barreiras">
+      <video id="camera-feed" autoplay playsinline muted></video>
+      <canvas id="capture-canvas" hidden></canvas>
+
+      <div id="status-banner" class="status-box status-neutral" role="status" aria-live="assertive">
+        <span id="status-icon">🛡️</span>
+        <p id="status-text">Pronto. Diga "Analisar frente" ou toque abaixo.</p>
+      </div>
+    </section>
+
+    <!-- 40% Inferiores: Botões Gigantes (Thumb Zone) -->
+    <section class="controls-lower" aria-label="Controles principais">
+      <button id="btn-scan-now" class="btn-primary-action">
+        🔍 ANALISAR FRENTE
+      </button>
+
+      <div class="action-grid">
+        <button id="btn-continuous" class="btn-secondary-action">
+          🔄 MONITORAR (15s)
+        </button>
+        <button id="btn-nav-profile" class="btn-secondary-action">
+          ♿ MEU PERFIL
+        </button>
+      </div>
+
+      <div class="action-grid">
+        <button id="btn-nav-audit" class="btn-secondary-action">
+          📋 AUDITAR LOCAL
+        </button>
+        <button id="btn-nav-emergency" class="btn-emergency-trigger">
+          🚨 PEDIR AJUDA
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- TELA 2: PERFIL DE MOBILIDADE -->
+  <section id="screen-profile" class="screen" aria-label="Configuração do Perfil de Mobilidade">
+    <div class="viewport-upper scrollable">
+      <h2>Selecione seu Meio de Locomoção</h2>
+      <div class="option-group" id="mobility-type-group">
+        <button class="option-card selected" data-value="cadeira_manual">♿ Cadeira Manual (Degrau máx: 2cm)</button>
+        <button class="option-card" data-value="cadeira_motorizada">⚡ Cadeira Motorizada (Degrau máx: 4cm)</button>
+        <button class="option-card" data-value="andador_muletas">🦯 Andador / Muletas (Piso regular)</button>
+      </div>
+
+      <h2>Chave API Gemini (Opcional para IA Real)</h2>
+      <input type="password" id="api-key-input" class="accessible-input" placeholder="Cole sua API Key aqui (modo simulação ativo se vazio)" />
+    </div>
+
+    <div class="controls-lower">
+      <button id="btn-save-profile" class="btn-primary-action">
+        ✅ SALVAR E VOLTAR AO RADAR
+      </button>
+    </div>
+  </section>
+
+  <!-- TELA 3: AUDITORIA DE LOCAL (NBR 9050) -->
+  <section id="screen-audit" class="screen" aria-label="Auditoria de Acessibilidade do Local">
+    <div class="viewport-upper scrollable">
+      <h2>Checklist Rápido (NBR 9050)</h2>
+      <div class="audit-list">
+        <button class="audit-toggle" data-item="rampa">Rampa de Acesso: <strong>NÃO VERIFICADO</strong></button>
+        <button class="audit-toggle" data-item="banheiro">Banheiro Adaptado: <strong>NÃO VERIFICADO</strong></button>
+        <button class="audit-toggle" data-item="porta">Porta ≥ 80cm: <strong>NÃO VERIFICADO</strong></button>
+        <button class="audit-toggle" data-item="piso">Piso Regular: <strong>NÃO VERIFICADO</strong></button>
+      </div>
+    </div>
+
+    <div class="controls-lower">
+      <button id="btn-save-audit" class="btn-primary-action">
+        📍 REGISTRAR AUDITORIA COM GPS
+      </button>
+      <button class="btn-secondary-action btn-back-radar">
+        ⬅️ VOLTAR AO RADAR
+      </button>
+    </div>
+  </section>
+
+  <!-- TELA 4: APOIO & EMERGÊNCIA -->
+  <section id="screen-emergency" class="screen emergency-theme" aria-label="Tela de Apoio e Emergência">
+    <div class="viewport-upper">
+      <h2>🚨 MODO DE APOIO ATIVADO</h2>
+      <p id="gps-coords-display" class="coords-box">Obtendo localização GPS exata...</p>
+      <p class="emergency-instruction">Diga <strong>"Confirmar envio"</strong> ou toque no botão abaixo para compartilhar sua posição.</p>
+    </div>
+
+    <div class="controls-lower">
+      <button id="btn-send-sos" class="btn-emergency-confirm">
+        📲 ENVIAR LOCALIZAÇÃO AGORA
+      </button>
+      <button class="btn-secondary-action btn-back-radar">
+        ❌ CANCELAR E VOLTAR
+      </button>
+    </div>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+:root {
+  --bg-black: #000000;
+  --surface-dark: #141414;
+  --text-white: #FFFFFF;
+  --accent-yellow: #FFD600;
+  --accent-blue: #00E5FF;
+  --status-green: #00C853;
+  --status-amber: #FFAB00;
+  --status-red: #D50000;
+  --border-width: 3px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-color: var(--bg-black);
+  color: var(--text-white);
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Barra Superior */
+.top-bar {
+  height: 64px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 16px;
+  background-color: var(--surface-dark);
+  border-bottom: var(--border-width) solid var(--accent-yellow);
+}
+
+.top-bar h1 {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--accent-yellow);
+}
+
+.btn-mic {
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  background-color: var(--accent-blue);
+  color: var(--bg-black);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.btn-mic.listening {
+  background-color: var(--status-green);
+  color: var(--bg-black);
+}
+
+/* Gerenciamento de Telas */
+.screen {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  height: calc(100dvh - 64px);
+}
+
+.screen.active {
+  display: flex;
+}
+
+/* 60% Superiores: Área Visual / Informativa */
+.viewport-upper {
+  height: 58%;
+  position: relative;
+  background-color: #0a0a0a;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px;
+  border-bottom: var(--border-width) solid #333;
+}
+
+.viewport-upper.scrollable {
+  overflow-y: auto;
+  justify-content: flex-start;
+  gap: 16px;
+}
+
+#camera-feed {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 2px solid #444;
+}
+
+/* Faixa de Status de Risco */
+.status-box {
+  position: absolute;
+  bottom: 18px;
+  left: 18px;
+  right: 18px;
+  padding: 16px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  border: var(--border-width) solid var(--text-white);
+}
+
+.status-neutral { background-color: rgba(0, 0, 0, 0.9); color: var(--accent-yellow); }
+.status-green   { background-color: var(--status-green); color: var(--bg-black); border-color: var(--bg-black); }
+.status-amber   { background-color: var(--status-amber); color: var(--bg-black); border-color: var(--bg-black); }
+.status-red     { background-color: var(--status-red); color: var(--text-white); }
+
+/* 40% Inferiores: Zona de Alcance (Botões ≥ 80px) */
+.controls-lower {
+  height: 42%;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  background-color: var(--bg-black);
+}
+
+.action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  flex: 1;
+}
+
+button {
+  min-height: 76px;
+  border-radius: 14px;
+  font-size: 1.2rem;
+  font-weight: 800;
+  cursor: pointer;
+  border: var(--border-width) solid transparent;
+  transition: transform 0.08s ease;
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+.btn-primary-action {
+  background-color: var(--accent-yellow);
+  color: var(--bg-black);
+  width: 100%;
+  font-size: 1.35rem;
+}
+
+.btn-secondary-action {
+  background-color: var(--surface-dark);
+  color: var(--text-white);
+  border-color: var(--text-white);
+}
+
+.btn-secondary-action.active-mode {
+  background-color: var(--accent-blue);
+  color: var(--bg-black);
+  border-color: var(--bg-black);
+}
+
+.btn-emergency-trigger,
+.btn-emergency-confirm {
+  background-color: var(--status-red);
+  color: var(--text-white);
+  border-color: var(--accent-yellow);
+}
+
+/* Cards de Perfil e Auditoria */
+h2 {
+  font-size: 1.3rem;
+  color: var(--accent-yellow);
+}
+
+.option-group, .audit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.option-card, .audit-toggle {
+  width: 100%;
+  text-align: left;
+  padding: 16px;
+  background-color: var(--surface-dark);
+  color: var(--text-white);
+  border: var(--border-width) solid #555;
+}
+
+.option-card.selected, .audit-toggle.checked-yes {
+  background-color: var(--accent-yellow);
+  color: var(--bg-black);
+  border-color: var(--text-white);
+}
+
+.accessible-input {
+  min-height: 64px;
+  padding: 14px;
+  font-size: 1.15rem;
+  background-color: var(--surface-dark);
+  color: var(--text-white);
+  border: var(--border-width) solid var(--accent-blue);
+  border-radius: 10px;
+}
+
+/* Tema Emergência */
+.emergency-theme .viewport-upper {
+  background-color: #2b0000;
+  justify-content: center;
+  gap: 20px;
+  text-align: center;
+}
+
+.coords-box {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--accent-yellow);
+  padding: 16px;
+  border: 2px dashed var(--accent-yellow);
+  border-radius: 10px;
+}
+
+.emergency-instruction {
+  font-size: 1.2rem;
+  line-height: 1.4;
+}
