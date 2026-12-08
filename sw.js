@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rota-livre-v2';
+const CACHE_NAME = 'rota-livre-v3';
 const ASSETS = [
   './',
   './index.html',
