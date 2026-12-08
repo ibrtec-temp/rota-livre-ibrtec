@@ -1,6 +1,6 @@
 /**
  * ROTA LIVRE - Motor PWA de Acessibilidade Motora
- * Versão com diagnóstico visual de API e proteção contra travamento de câmera
+ * Versão atualizada para gemini-3.5-flash com diagnóstico visual e proteção de câmera
  */
 
 const state = {
@@ -92,14 +92,13 @@ function captureFrameBase64() {
 }
 
 // ==========================================
-// 3. ANÁLISE DE BARREIRAS (GEMINI VISION + DIAGNÓSTICO)
+// 3. ANÁLISE DE BARREIRAS (GEMINI 3.5 FLASH)
 // ==========================================
 async function analyzeEnvironment() {
   if (state.isAnalyzing) return;
   state.isAnalyzing = true;
 
   try {
-    // Garante que o vídeo não está congelado
     if (videoEl.paused || videoEl.ended) {
       await videoEl.play().catch(() => initCamera());
     }
@@ -117,7 +116,6 @@ async function analyzeEnvironment() {
       andador_muletas: 'usuário de andador ou muletas (risco alto em piso escorregadio, buracos e desníveis)'
     };
 
-    // Caso 1: Existe chave API configurada -> Executa chamada real e mostra erro explícito se falhar
     if (cleanKey.length > 0) {
       if (!base64Image) {
         throw new Error('Quadro da câmera vazio. Aguarde a imagem abrir.');
@@ -128,7 +126,7 @@ Analise a imagem à frente e responda EXCLUSIVAMENTE em JSON válido no formato:
 {"nivel": "GREEN" | "AMBER" | "RED", "mensagem": "frase curta e direta de até 15 palavras descrevendo o que há na imagem (obstáculo, degrau, objeto, móvel ou caminho livre)"}`;
 
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -161,7 +159,6 @@ Analise a imagem à frente e responda EXCLUSIVAMENTE em JSON válido no formato:
       return;
     }
 
-    // Caso 2: Sem chave API -> Modo Simulação claramente identificado
     const simulatedScenarios = [
       { nivel: 'GREEN', mensagem: '[SIMULAÇÃO] Caminho livre e calçada nivelada nos próximos 5 metros.' },
       { nivel: 'AMBER', mensagem: '[SIMULAÇÃO] Rampa com inclinação acentuada à frente. Reduza a velocidade.' },
@@ -320,14 +317,12 @@ document.addEventListener('DOMContentLoaded', () => {
   initCamera();
   initVoiceCommands();
 
-  // Reativa câmera se o usuário minimizar e voltar ao aplicativo
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       initCamera();
     }
   });
 
-  // Carrega perfil salvo
   document.getElementById('api-key-input').value = state.apiKey;
   document.querySelectorAll('.option-card').forEach(card => {
     card.classList.toggle('selected', card.dataset.value === state.mobilityType);
@@ -339,14 +334,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Botões da Tela Radar
   document.getElementById('btn-scan-now').addEventListener('click', analyzeEnvironment);
   document.getElementById('btn-continuous').addEventListener('click', toggleContinuousMonitoring);
   document.getElementById('btn-nav-profile').addEventListener('click', () => showScreen('screen-profile', 'Rota Livre • Perfil'));
   document.getElementById('btn-nav-audit').addEventListener('click', () => showScreen('screen-audit', 'Rota Livre • Auditoria'));
   document.getElementById('btn-nav-emergency').addEventListener('click', () => showScreen('screen-emergency', 'Rota Livre • Emergência'));
 
-  // Botões das Telas Secundárias
   document.getElementById('btn-save-profile').addEventListener('click', () => {
     state.apiKey = document.getElementById('api-key-input').value.trim();
     localStorage.setItem('rl_mobility', state.mobilityType);
@@ -375,7 +368,6 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => showScreen('screen-radar', 'Rota Livre • Radar'));
   });
 
-  // Suporte a Acionadores Externos Bluetooth
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT') {
       e.preventDefault();
@@ -383,7 +375,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Registro do Service Worker PWA
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
