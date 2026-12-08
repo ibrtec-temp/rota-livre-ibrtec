@@ -1,11 +1,17 @@
 /**
  * ROTA LIVRE - Motor PWA de Acessibilidade Motora
- * Versão com gemini-3.5-flash, monitor a cada 45s e diagnóstico claro de cota/erro
+ * Inclui visão com Gemini 3.5 Flash, auditoria georreferenciada com foto opcional,
+ * relatório pronto para copiar/enviar (WhatsApp, e-mail e tabela) e exportação CSV.
  */
+
+const STORAGE_AUDITS_KEY = 'rl_audits_v1';
 
 const state = {
   mobilityType: localStorage.getItem('rl_mobility') || 'cadeira_manual',
   apiKey: (localStorage.getItem('rl_apikey') || '').trim(),
+  audits: loadAuditsFromStorage(),
+  draftPhotoDataUrl: null,
+  draftCoords: null,
   isMonitoring: false,
   monitoringTimer: null,
   isAnalyzing: false,
@@ -82,13 +88,18 @@ async function initCamera() {
   }
 }
 
-function captureFrameBase64() {
+function captureFrameBase64(maxWidth = 1024, quality = 0.72) {
   if (!videoEl.videoWidth || !videoEl.videoHeight) return null;
-  canvasEl.width = videoEl.videoWidth;
-  canvasEl.height = videoEl.videoHeight;
+  const scale = Math.min(1, maxWidth / videoEl.videoWidth);
+  canvasEl.width = Math.round(videoEl.videoWidth * scale);
+  canvasEl.height = Math.round(videoEl.videoHeight * scale);
   const ctx = canvasEl.getContext('2d');
   ctx.drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
-  return canvasEl.toDataURL('image/jpeg', 0.75).split(',')[1];
+  const dataUrl = canvasEl.toDataURL('image/jpeg', quality);
+  return {
+    base64: dataUrl.split(',')[1],
+    dataUrl
+  };
 }
 
 // ==========================================
@@ -107,7 +118,7 @@ async function analyzeEnvironment() {
     statusIcon.textContent = '⏳';
     statusText.textContent = 'Analisando caminho à frente...';
 
-    const base64Image = captureFrameBase64();
+    const frame = captureFrameBase64(1024, 0.72);
     const cleanKey = (state.apiKey || '').trim();
 
     const mobilityLimits = {
@@ -117,7 +128,7 @@ async function analyzeEnvironment() {
     };
 
     if (cleanKey.length > 0) {
-      if (!base64Image) {
+      if (!frame || !frame.base64) {
         throw new Error('Quadro da câmera vazio. Aguarde a imagem abrir.');
       }
 
@@ -134,7 +145,7 @@ Analise a imagem à frente e responda EXCLUSIVAMENTE em JSON válido no formato:
             contents: [{
               parts: [
                 { text: prompt },
-                { inline_data: { mime_type: 'image/jpeg', data: base64Image } }
+                { inline_data: { mime_type: 'image/jpeg', data: frame.base64 } }
               ]
             }]
           })
@@ -208,7 +219,285 @@ function toggleContinuousMonitoring() {
 }
 
 // ==========================================
-// 4. NAVEGAÇÃO ENTRE TELAS E GEOLOCALIZAÇÃO
+// 4. AUDITORIAS, RELATÓRIO, TABELA E CSV
+// ==========================================
+function loadAuditsFromStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_AUDITS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveAuditsToStorage() {
+  try {
+    localStorage.setItem(STORAGE_AUDITS_KEY, JSON.stringify(state.audits));
+  } catch (e) {
+    // Se exceder limite de armazenamento por excesso de fotos, remove a foto mais antiga e tenta salvar de novo
+    for (let i = state.audits.length - 1; i >= 0; i--) {
+      if (state.audits[i].hasPhoto) {
+        state.audits[i].hasPhoto = false;
+        try {
+          localStorage.setItem(STORAGE_AUDITS_KEY, JSON.stringify(state.audits));
+          return;
+        } catch (err2) {}
+      }
+    }
+  }
+}
+
+function captureAuditGPS() {
+  const label = document.getElementById('audit-gps-status');
+  if (!('geolocation' in navigator)) {
+    label.textContent = '📍 GPS indisponível neste aparelho.';
+    return;
+  }
+  label.textContent = '📍 Capturando coordenada GPS...';
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      state.draftCoords = {
+        lat: pos.coords.latitude.toFixed(6),
+        lng: pos.coords.longitude.toFixed(6),
+        accuracy: Math.round(pos.coords.accuracy || 0)
+      };
+      label.textContent = `📍 GPS: ${state.draftCoords.lat}, ${state.draftCoords.lng} (±${state.draftCoords.accuracy}m)`;
+    },
+    () => {
+      label.textContent = '📍 GPS não obtido (registro seguirá sem coordenada exata).';
+    },
+    { enableHighAccuracy: true, timeout: 8000 }
+  );
+}
+
+function captureOptionalAuditPhoto() {
+  const frame = captureFrameBase64(800, 0.65);
+  const preview = document.getElementById('audit-photo-preview');
+  const clearBtn = document.getElementById('btn-clear-audit-photo');
+
+  if (!frame || !frame.dataUrl) {
+    speak('Câmera ainda não pronta para tirar foto.');
+    return;
+  }
+
+  state.draftPhotoDataUrl = frame.dataUrl;
+  preview.src = frame.dataUrl;
+  preview.classList.remove('hidden');
+  clearBtn.classList.remove('hidden');
+  speak('Foto anexada à auditoria.');
+}
+
+function clearOptionalAuditPhoto() {
+  state.draftPhotoDataUrl = null;
+  const preview = document.getElementById('audit-photo-preview');
+  const clearBtn = document.getElementById('btn-clear-audit-photo');
+  preview.src = '';
+  preview.classList.add('hidden');
+  clearBtn.classList.add('hidden');
+  speak('Foto removida. Registro seguirá sem foto.');
+}
+
+function saveNewAudit() {
+  const checkedItems = Array.from(document.querySelectorAll('.audit-toggle.checked-yes'))
+    .map(btn => btn.dataset.item);
+
+  const compliance = document.getElementById('audit-compliance-select').value;
+  const target = document.getElementById('audit-target-select').value;
+  const notes = document.getElementById('audit-notes-input').value.trim();
+
+  const now = new Date();
+  const timestamp = now.toLocaleString('pt-BR');
+
+  const coords = state.draftCoords || state.currentCoords;
+  const mapsUrl = coords ? `https://maps.google.com/?q=${coords.lat},${coords.lng}` : 'Sem GPS';
+
+  const record = {
+    id: 'AUD-' + Date.now().toString().slice(-6),
+    timestamp,
+    mobilityType: state.mobilityType,
+    compliance,
+    target,
+    items: checkedItems,
+    notes: notes || 'Sem observação adicional',
+    hasPhoto: Boolean(state.draftPhotoDataUrl),
+    lat: coords ? coords.lat : '',
+    lng: coords ? coords.lng : '',
+    accuracy: coords ? coords.accuracy : '',
+    mapsUrl
+  };
+
+  state.audits.unshift(record);
+  saveAuditsToStorage();
+
+  // Limpa campos do rascunho para o próximo registro
+  document.getElementById('audit-notes-input').value = '';
+  document.querySelectorAll('.audit-toggle').forEach(btn => {
+    btn.classList.remove('checked-yes');
+    const label = btn.dataset.item;
+    btn.innerHTML = `${label}: <strong>NÃO VERIFICADO</strong>`;
+  });
+  clearOptionalAuditPhoto();
+  captureAuditGPS();
+
+  renderAuditReport();
+  speak('Auditoria registrada e relatório atualizado.', true);
+}
+
+function formatComplianceLabel(code) {
+  if (code === 'ATENDIDO') return 'ATENDE À ACESSIBILIDADE';
+  if (code === 'PARCIAL') return 'ATENDIMENTO PARCIAL';
+  return 'NÃO ATENDE À MOBILIDADE';
+}
+
+function formatTargetLabel(code) {
+  if (code === 'GOOGLE_MAPS') return 'Google Maps';
+  if (code === 'AMBOS') return 'Prefeitura + Google Maps';
+  return 'Prefeitura / Ouvidoria';
+}
+
+function buildFormattedReportText() {
+  if (!state.audits.length) {
+    return 'Nenhuma auditoria registrada ainda.';
+  }
+
+  const header = [
+    'RELATÓRIO DE ACESSIBILIDADE E MOBILIDADE — ROTA LIVRE (NBR 9050)',
+    `Total de registros: ${state.audits.length}`,
+    '============================================================'
+  ].join('\n');
+
+  const blocks = state.audits.map((a, idx) => {
+    const coordStr = a.lat && a.lng
+      ? `${a.lat}, ${a.lng} (${a.mapsUrl})`
+      : 'Coordenada GPS não informada';
+    const itemsStr = a.items && a.items.length ? a.items.join('; ') : 'Itens não marcados';
+    const photoStr = a.hasPhoto ? 'Sim (capturada no aparelho)' : 'Não';
+
+    return [
+      `${idx + 1}. [${a.timestamp}] ${formatComplianceLabel(a.compliance)}`,
+      `   • Destino sugerido: ${formatTargetLabel(a.target)}`,
+      `   • Localização / GPS: ${coordStr}`,
+      `   • Critérios marcados: ${itemsStr}`,
+      `   • Foto anexada: ${photoStr}`,
+      `   • Descrição: ${a.notes}`
+    ].join('\n');
+  });
+
+  return `${header}\n\n${blocks.join('\n\n')}`;
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderAuditReport() {
+  const countEl = document.getElementById('audit-count');
+  const textArea = document.getElementById('report-text-output');
+  const tbody = document.getElementById('audit-table-body');
+
+  countEl.textContent = String(state.audits.length);
+  textArea.value = buildFormattedReportText();
+
+  if (!state.audits.length) {
+    tbody.innerHTML = '<tr><td colspan="6">Nenhum registro salvo até o momento.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = state.audits.map(a => {
+    const gpsCell = a.lat && a.lng
+      ? `<a href="${escapeHtml(a.mapsUrl)}" target="_blank" rel="noopener" style="color:#00E5FF;">${escapeHtml(a.lat)}, ${escapeHtml(a.lng)}</a>`
+      : 'Sem GPS';
+    return `
+      <tr>
+        <td>${escapeHtml(a.timestamp)}</td>
+        <td><strong>${escapeHtml(formatComplianceLabel(a.compliance))}</strong></td>
+        <td>${escapeHtml(formatTargetLabel(a.target))}</td>
+        <td>${gpsCell}</td>
+        <td>${a.hasPhoto ? '📷 Sim' : 'Não'}</td>
+        <td>${escapeHtml(a.notes)}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function copyReportText() {
+  const text = buildFormattedReportText();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      speak('Relatório copiado para a área de transferência.', true);
+    }).catch(() => {});
+  }
+}
+
+function shareReportText() {
+  const text = buildFormattedReportText();
+  if (navigator.share) {
+    navigator.share({
+      title: 'Relatório Rota Livre — Acessibilidade e Mobilidade',
+      text
+    }).catch(() => {});
+  } else {
+    const encoded = encodeURIComponent(text);
+    window.open(`https://wa.me/?text=${encoded}`, '_blank');
+  }
+}
+
+function exportAuditsToCSV() {
+  if (!state.audits.length) {
+    speak('Não há auditorias para exportar em CSV.');
+    return;
+  }
+
+  const headers = [
+    'ID',
+    'Data_Hora',
+    'Perfil_Mobilidade',
+    'Situacao_Mobilidade',
+    'Destino',
+    'Latitude',
+    'Longitude',
+    'Link_Google_Maps',
+    'Foto_Anexada',
+    'Itens_NBR_9050',
+    'Descricao'
+  ];
+
+  const rows = state.audits.map(a => [
+    a.id,
+    a.timestamp,
+    a.mobilityType,
+    formatComplianceLabel(a.compliance),
+    formatTargetLabel(a.target),
+    a.lat,
+    a.lng,
+    a.mapsUrl,
+    a.hasPhoto ? 'Sim' : 'Nao',
+    (a.items || []).join(' | '),
+    a.notes
+  ]);
+
+  const csvContent = [headers, ...rows]
+    .map(row => row.map(val => `"${String(val || '').replace(/"/g, '""')}"`).join(';'))
+    .join('\n');
+
+  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `rota-livre-auditorias-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  speak('Arquivo CSV exportado.', true);
+}
+
+// ==========================================
+// 5. NAVEGAÇÃO ENTRE TELAS E GEOLOCALIZAÇÃO
 // ==========================================
 function showScreen(screenId, title) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -217,6 +506,9 @@ function showScreen(screenId, title) {
 
   if (screenId === 'screen-emergency') {
     updateGPSLocation();
+  } else if (screenId === 'screen-audit') {
+    captureAuditGPS();
+    renderAuditReport();
   }
 }
 
@@ -251,7 +543,7 @@ function sendEmergencyShare() {
 }
 
 // ==========================================
-// 5. RECONHECIMENTO DE VOZ HANDS-FREE
+// 6. RECONHECIMENTO DE VOZ HANDS-FREE
 // ==========================================
 function initVoiceCommands() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -293,9 +585,9 @@ function initVoiceCommands() {
     } else if (transcript.includes('perfil')) {
       showScreen('screen-profile', 'Rota Livre • Perfil');
       speak('Tela de perfil de mobilidade aberta.');
-    } else if (transcript.includes('auditar') || transcript.includes('avaliar')) {
+    } else if (transcript.includes('auditar') || transcript.includes('avaliar') || transcript.includes('relatório')) {
       showScreen('screen-audit', 'Rota Livre • Auditoria');
-      speak('Checklist de auditoria do local aberto.');
+      speak('Tela de auditoria e relatórios aberta.');
     } else if (transcript.includes('ajuda') || transcript.includes('emergência')) {
       showScreen('screen-emergency', 'Rota Livre • Emergência');
       speak('Modo de ajuda ativado. Diga confirmar envio para mandar sua localização.', true);
@@ -322,11 +614,12 @@ function initVoiceCommands() {
 }
 
 // ==========================================
-// 6. EVENTOS DE TOQUE E ACIONADORES EXTERNOS
+// 7. EVENTOS DE TOQUE E ACIONADORES EXTERNOS
 // ==========================================
 document.addEventListener('DOMContentLoaded', () => {
   initCamera();
   initVoiceCommands();
+  renderAuditReport();
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
@@ -365,15 +658,26 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.audit-toggle').forEach(btn => {
     btn.addEventListener('click', () => {
       const isChecked = btn.classList.toggle('checked-yes');
-      const label = btn.textContent.split(':')[0];
+      const label = btn.dataset.item;
       btn.innerHTML = `${label}: <strong>${isChecked ? 'SIM / ACESSÍVEL' : 'NÃO VERIFICADO'}</strong>`;
       speak(`${label}: ${isChecked ? 'sim' : 'não verificado'}`);
     });
   });
 
-  document.getElementById('btn-save-audit').addEventListener('click', () => {
-    speak('Auditoria registrada com sucesso no mapa colaborativo.', true);
-    showScreen('screen-radar', 'Rota Livre • Radar');
+  document.getElementById('btn-refresh-audit-gps').addEventListener('click', captureAuditGPS);
+  document.getElementById('btn-capture-audit-photo').addEventListener('click', captureOptionalAuditPhoto);
+  document.getElementById('btn-clear-audit-photo').addEventListener('click', clearOptionalAuditPhoto);
+  document.getElementById('btn-save-audit').addEventListener('click', saveNewAudit);
+
+  document.getElementById('btn-copy-report').addEventListener('click', copyReportText);
+  document.getElementById('btn-share-report').addEventListener('click', shareReportText);
+  document.getElementById('btn-export-csv').addEventListener('click', exportAuditsToCSV);
+
+  document.getElementById('btn-clear-audits').addEventListener('click', () => {
+    state.audits = [];
+    saveAuditsToStorage();
+    renderAuditReport();
+    speak('Histórico de auditorias limpo.');
   });
 
   document.getElementById('btn-send-sos').addEventListener('click', sendEmergencyShare);
