@@ -1,6 +1,6 @@
 /**
  * ROTA LIVRE - Motor PWA de Acessibilidade Motora
- * Versão atualizada para gemini-3.5-flash com diagnóstico visual e proteção de câmera
+ * Versão com gemini-3.5-flash, monitor a cada 45s e diagnóstico claro de cota/erro
  */
 
 const state = {
@@ -169,10 +169,21 @@ Analise a imagem à frente e responda EXCLUSIVAMENTE em JSON válido no formato:
 
   } catch (error) {
     console.error('Erro na análise:', error);
+    const errMsg = String(error.message || error);
+    const isQuota = errMsg.toLowerCase().includes('quota') || errMsg.toLowerCase().includes('exceeded');
+
     statusBox.className = 'status-box status-red';
-    statusIcon.textContent = '⚠️';
-    statusText.textContent = 'Falha IA: ' + (error.message || error);
-    speak('Falha na análise. Veja o detalhe na tela.', true);
+    statusIcon.textContent = isQuota ? '⏱️' : '⚠️';
+    statusText.textContent = isQuota
+      ? 'Limite diário da API atingido. Aguarde o reinício da cota ou use ANALISAR FRENTE com moderação.'
+      : 'Falha IA: ' + errMsg;
+
+    speak(
+      isQuota
+        ? 'Limite diário da inteligência artificial atingido. Aguarde a renovação da cota.'
+        : 'Falha na análise. Veja o detalhe na tela.',
+      true
+    );
   } finally {
     state.isAnalyzing = false;
   }
@@ -185,12 +196,12 @@ function toggleContinuousMonitoring() {
   if (state.isMonitoring) {
     btn.classList.add('active-mode');
     btn.textContent = '⏸️ PAUSAR MONITOR';
-    speak('Monitoramento contínuo ativado a cada 15 segundos.', true);
+    speak('Monitoramento contínuo ativado a cada 45 segundos.', true);
     analyzeEnvironment();
-    state.monitoringTimer = setInterval(analyzeEnvironment, 15000);
+    state.monitoringTimer = setInterval(analyzeEnvironment, 45000);
   } else {
     btn.classList.remove('active-mode');
-    btn.textContent = '🔄 MONITORAR (15s)';
+    btn.textContent = '🔄 MONITORAR (45s)';
     clearInterval(state.monitoringTimer);
     speak('Monitoramento pausado.', true);
   }
@@ -333,6 +344,9 @@ document.addEventListener('DOMContentLoaded', () => {
       speak(`Selecionado: ${card.textContent}`);
     });
   });
+
+  const contBtn = document.getElementById('btn-continuous');
+  if (contBtn) contBtn.textContent = '🔄 MONITORAR (45s)';
 
   document.getElementById('btn-scan-now').addEventListener('click', analyzeEnvironment);
   document.getElementById('btn-continuous').addEventListener('click', toggleContinuousMonitoring);
